@@ -6,6 +6,7 @@ export default function YesNoQuestionCard({
   value,
   note,
   error = false,
+  showNoteOption = true,
   onChange,
   onNoteChange,
 }) {
@@ -69,26 +70,28 @@ export default function YesNoQuestionCard({
         </div>
       </div>
 
-      <div className="mt-3 pl-11">
-        {!showNote ? (
-          <button
-            type="button"
-            onClick={() => setShowNote(true)}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-navy-700 transition-colors"
-          >
-            <MessageSquarePlus className="w-3.5 h-3.5" />
-            Tambah catatan (opsional)
-          </button>
-        ) : (
-          <input
-            type="text"
-            value={note || ''}
-            onChange={(e) => onNoteChange(item.id, e.target.value)}
-            placeholder="Catatan pemeriksaan (opsional)..."
-            className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-600/20 focus:border-navy-700"
-          />
-        )}
-      </div>
+      {showNoteOption && (
+        <div className="mt-3 pl-11">
+          {!showNote ? (
+            <button
+              type="button"
+              onClick={() => setShowNote(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-navy-700 transition-colors"
+            >
+              <MessageSquarePlus className="w-3.5 h-3.5" />
+              Tambah catatan (opsional)
+            </button>
+          ) : (
+            <input
+              type="text"
+              value={note || ''}
+              onChange={(e) => onNoteChange(item.id, e.target.value)}
+              placeholder="Catatan pemeriksaan (opsional)..."
+              className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy-600/20 focus:border-navy-700"
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

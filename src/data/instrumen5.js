@@ -5,7 +5,7 @@ export const INSTRUMEN_5_META = {
   title: 'Instrumen Supervisi Administrasi dan Sarana Prasarana',
   subtitle: 'Instrumen 5 · Supervisi PPKB Guru PAI · Direktorat Pendidikan Agama Islam, Kementerian Agama RI',
   instruction:
-    'Pilih Ya atau Tidak pada setiap butir pemeriksaan dan tambahkan catatan bila diperlukan. Ringkasan per bagian dihitung otomatis.',
+    'Pilih Ya atau Tidak pada setiap butir pemeriksaan. Tambahkan catatan umum di bagian akhir bila diperlukan.',
   sourceNote:
     'Catatan sumber: nomor butir mengikuti slide; bagian D (butir 14–20) tidak tampil di slide sumber, sehingga tidak dimuat di sini.',
 };

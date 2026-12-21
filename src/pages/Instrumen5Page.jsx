@@ -219,8 +219,6 @@ export default function Instrumen5Page({ onOpenBackendSettings }) {
             label="Kelengkapan Pemeriksaan"
             color="emerald"
           />
-
-          <AlertBanner variant="info">{INSTRUMEN_5_META.sourceNote}</AlertBanner>
         </Card>
 
         <Card className="space-y-4">
@@ -302,6 +300,7 @@ export default function Instrumen5Page({ onOpenBackendSettings }) {
                     value={draft.answers[item.id] || ''}
                     note={draft.notes[item.id]}
                     error={missingItemIds.includes(item.id)}
+                    showNoteOption={false}
                     onChange={handleAnswerChange}
                     onNoteChange={handleNoteChange}
                   />
