@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, PieChart, RotateCcw, Send, XCircle } from 'lucide-react';
+import { CheckCircle2, FileText, PieChart, RotateCcw, Send, XCircle } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -30,6 +30,7 @@ const INITIAL_DRAFT = {
   },
   answers: {},
   notes: {},
+  generalNote: '',
 };
 
 export default function Instrumen5Page({ onOpenBackendSettings }) {
@@ -127,6 +128,7 @@ export default function Instrumen5Page({ onOpenBackendSettings }) {
       identity: draft.identity,
       answers: draft.answers,
       notes: draft.notes,
+      generalNote: draft.generalNote || '',
       summary: {
         sections: summary.sections.map((s) => ({
           code: s.code,
@@ -221,6 +223,44 @@ export default function Instrumen5Page({ onOpenBackendSettings }) {
           <AlertBanner variant="info">{INSTRUMEN_5_META.sourceNote}</AlertBanner>
         </Card>
 
+        <Card className="space-y-4">
+          <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+            <div className="p-2 bg-navy-50 text-navy-700 rounded-xl">
+              <FileText className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Catatan Tambahan (Opsional)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Tambahkan catatan umum, temuan lapangan, atau rekomendasi jika diperlukan.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="instrumen5-general-note"
+              className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
+            >
+              Catatan Umum Supervisor (Opsional)
+            </label>
+            <textarea
+              id="instrumen5-general-note"
+              rows={3}
+              value={draft.generalNote || ''}
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  generalNote: e.target.value,
+                }))
+              }
+              placeholder="Tuliskan catatan tambahan atau temuan sarana prasarana (opsional)..."
+              className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-600/25 focus:border-navy-700"
+            />
+          </div>
+        </Card>
+
         {validationError && <AlertBanner variant="error">{validationError}</AlertBanner>}
 
         <div id="identity-section" className="scroll-mt-24">
@@ -270,6 +310,44 @@ export default function Instrumen5Page({ onOpenBackendSettings }) {
             </Card>
           );
         })}
+
+        <Card className="space-y-4">
+          <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+            <div className="p-2 bg-navy-50 text-navy-700 rounded-xl">
+              <FileText className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Catatan Tambahan (Opsional)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Tambahkan catatan umum, temuan lapangan, atau rekomendasi jika diperlukan.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="instrumen5-general-note"
+              className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
+            >
+              Catatan Umum Supervisor (Opsional)
+            </label>
+            <textarea
+              id="instrumen5-general-note"
+              rows={3}
+              value={draft.generalNote || ''}
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  generalNote: e.target.value,
+                }))
+              }
+              placeholder="Tuliskan catatan tambahan atau temuan sarana prasarana (opsional)..."
+              className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-navy-600/25 focus:border-navy-700"
+            />
+          </div>
+        </Card>
 
         {validationError && <AlertBanner variant="error">{validationError}</AlertBanner>}
 
@@ -354,6 +432,7 @@ export default function Instrumen5Page({ onOpenBackendSettings }) {
             ],
           },
         ]}
+        extraNotes={[{ label: 'Catatan Umum Supervisor', value: draft.generalNote }]}
       />
 
       <SuccessModal

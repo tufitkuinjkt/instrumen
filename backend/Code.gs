@@ -262,7 +262,8 @@ function getHeadersInstrumen5() {
     '% Ya Bag. B (Daftar Hadir)',
     '% Ya Bag. C (Kelas LMS)',
     '% Ya Bag. E (Prasarana)',
-    '% Ya Bag. F (Sarana)'
+    '% Ya Bag. F (Sarana)',
+    'Catatan Umum'
   ];
 
   for (var i = 0; i < I5_ITEM_NUMBERS.length; i++) {
@@ -310,7 +311,8 @@ function appendInstrumen5(sheet, payload) {
     getSecRatio('B'),
     getSecRatio('C'),
     getSecRatio('E'),
-    getSecRatio('F')
+    getSecRatio('F'),
+    payload.generalNote || ''
   ];
 
   for (var i = 0; i < I5_ITEM_NUMBERS.length; i++) {
@@ -598,7 +600,7 @@ function ensureDashboardUmumI5(ss, forceRebuild) {
     var yaParts = [];
     var tidakParts = [];
     for (var k = 0; k < sec.indices.length; k++) {
-      var colLet = colLetter(18 + sec.indices[k] * 2);
+      var colLet = colLetter(19 + sec.indices[k] * 2);
       yaParts.push("COUNTIF('" + SHEET_I5 + "'!" + colLet + '2:' + colLet + ',"Ya")');
       tidakParts.push("COUNTIF('" + SHEET_I5 + "'!" + colLet + '2:' + colLet + ',"Tidak")');
     }
@@ -758,7 +760,7 @@ function ensureDashboardIndividuI5(ss, forceRebuild) {
     var yaExpr = [];
     var tidakExpr = [];
     for (var k = 0; k < sec.indices.length; k++) {
-      var colLet = colLetter(18 + sec.indices[k] * 2);
+      var colLet = colLetter(19 + sec.indices[k] * 2);
       yaExpr.push('IF(INDEX(\'' + SHEET_I5 + '\'!$' + colLet + ':$' + colLet + ',$B$6)="Ya",1,0)');
       tidakExpr.push('IF(INDEX(\'' + SHEET_I5 + '\'!$' + colLet + ':$' + colLet + ',$B$6)="Tidak",1,0)');
     }
@@ -789,6 +791,14 @@ function ensureDashboardIndividuI5(ss, forceRebuild) {
   ]);
   sheet.getRange('B25:B26').setNumberFormat('0');
   styleDataBlock(sheet.getRange('A25:B26'));
+
+  // Catatan Umum Individu (Row 28-29)
+  styleTableHeader(sheet.getRange('A28:B28'), ['Catatan Umum Supervisor', 'Keterangan']);
+  sheet.getRange('A29:B29').setValues([
+    ['Catatan Tambahan', '=IF($B$6>0, IF(LEN(INDEX(\'' + SHEET_I5 + '\'!$R:$R, $B$6))>0, INDEX(\'' + SHEET_I5 + '\'!$R:$R, $B$6), "-"), "-")']
+  ]);
+  styleDataBlock(sheet.getRange('A29:B29'));
+  sheet.getRange('B29').setWrap(true);
 
   sheet.setColumnWidth(1, 260);
   sheet.setColumnWidth(2, 220);
