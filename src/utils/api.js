@@ -27,7 +27,7 @@ export function saveGasEndpointOverride(url) {
   }
 }
 
-export async function submitToGoogleSheet(payload) {
+async function postToGas(body) {
   const endpoint = getGasEndpointUrl();
   if (!endpoint) {
     throw new Error(
@@ -41,7 +41,7 @@ export async function submitToGoogleSheet(payload) {
     headers: {
       'Content-Type': 'text/plain;charset=utf-8',
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
 
   if (!response.ok) {
@@ -50,8 +50,22 @@ export async function submitToGoogleSheet(payload) {
 
   const result = await response.json();
   if (!result || result.status !== 'success') {
-    throw new Error(result?.message || 'Gagal menyimpan data ke Google Sheets.');
+    throw new Error(result?.message || 'Gagal berkomunikasi dengan Google Sheets.');
   }
 
   return result;
+}
+
+export async function submitToGoogleSheet(payload) {
+  return postToGas({
+    ...payload,
+    action: payload.action || 'create',
+  });
+}
+
+export async function lookupResponseById(responseId) {
+  return postToGas({
+    action: 'lookup',
+    responseId: String(responseId || '').trim(),
+  });
 }

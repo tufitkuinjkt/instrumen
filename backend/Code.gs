@@ -43,12 +43,32 @@ var I1_ASPECTS = [
   { label: '3E - Menutup sesi dengan jelas', indices: [29] }
 ];
 
-var I5_ITEM_NUMBERS = [
-  1, 2, 3, 4, 5, 6,
-  7, 8,
-  9, 10, 11, 12, 13,
-  21, 22, 23, 24, 25,
-  26, 27, 28, 29, 30, 31, 32
+var I5_ITEMS = [
+  { no: 1, text: '1. Nama program atau kegiatan' },
+  { no: 2, text: '2. Tujuan kegiatan' },
+  { no: 3, text: '3. Jadwal kegiatan' },
+  { no: 4, text: '4. Tempat dan waktu kegiatan' },
+  { no: 5, text: '5. Struktur program' },
+  { no: 6, text: '6. Daftar narasumber, pengajar, peserta' },
+  { no: 7, text: '7. Daftar hadir peserta pelatihan' },
+  { no: 8, text: '8. Daftar hadir pengajar' },
+  { no: 9, text: '9. Semua peserta tes substansi terdaftar di LMS.' },
+  { no: 10, text: '10. Pengajar terdaftar di LMS.' },
+  { no: 11, text: '11. Setiap kelas berisi maksimal 40 peserta.' },
+  { no: 12, text: '12. Setiap kelas memiliki minimal 2 pengajar.' },
+  { no: 13, text: '13. Peserta dapat mengakses LMS.' },
+  { no: 21, text: '21. Ruang belajar dapat menampung 30–40 peserta.' },
+  { no: 22, text: '22. Daya listrik mencukupi kebutuhan laptop pengajar dan peserta.' },
+  { no: 23, text: '23. Panitia memiliki ruang sekretariat.' },
+  { no: 24, text: '24. Tempat ibadah memadai.' },
+  { no: 25, text: '25. Toilet tersedia, kondisi baik dan bersih' },
+  { no: 26, text: '26. Meja dan kursi cukup untuk semua pengajar dan peserta.' },
+  { no: 27, text: '27. Jaringan internet memadai.' },
+  { no: 28, text: '28. Sekretariat memiliki printer, laptop, dan perlengkapan pelatihan.' },
+  { no: 29, text: '29. Proyektor LCD dan layar tersedia.' },
+  { no: 30, text: '30. Pengeras suara, papan kertas (flipchart), dan spidol tersedia.' },
+  { no: 31, text: '31. Steker, stopkontak, dan kabel tersedia.' },
+  { no: 32, text: '32. Perlengkapan P3K tersedia.' }
 ];
 
 // Urutan kolom Resp_Instrumen_5 mengikuti urutan form:
@@ -69,7 +89,12 @@ var I5_SECTIONS = [
   { code: 'F', label: 'F - Sarana pelatihan', indices: [18, 19, 20, 21, 22, 23, 24], pctCol: 'BP' }
 ];
 
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'lookup' && e.parameter.responseId) {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    return jsonResponse(lookupResponseById(ss, e.parameter.responseId));
+  }
+
   return jsonResponse({
     status: 'ok',
     service: 'Supervisi PPKB Guru PAI API',
@@ -96,28 +121,37 @@ function doPost(e) {
 
     var payload = JSON.parse(e.postData.contents);
     var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var action = payload.action || 'create';
+
+    if (action === 'lookup') {
+      return jsonResponse(lookupResponseById(ss, payload.responseId));
+    }
 
     if (payload.instrument === 'instrumen_1') {
       var sheet1 = ensureResponseSheet(ss, SHEET_I1, getHeadersInstrumen1(), formatInstrumen1Columns);
+      if (action === 'update') {
+        return jsonResponse(updateInstrumen1(sheet1, payload));
+      }
       appendInstrumen1(sheet1, payload);
       ensureDashboardUmumI1(ss, false);
       ensureDashboardIndividuI1(ss, false);
       return jsonResponse({
         status: 'success',
-        sheet: SHEET_I1,
-        responseId: payload.responseId || ''
+        sheet: SHEET_I1
       });
     }
 
     if (payload.instrument === 'instrumen_5') {
       var sheet5 = ensureResponseSheet(ss, SHEET_I5, getHeadersInstrumen5(), formatInstrumen5Columns);
+      if (action === 'update') {
+        return jsonResponse(updateInstrumen5(sheet5, payload));
+      }
       appendInstrumen5(sheet5, payload);
       ensureDashboardUmumI5(ss, false);
       ensureDashboardIndividuI5(ss, false);
       return jsonResponse({
         status: 'success',
-        sheet: SHEET_I5,
-        responseId: payload.responseId || ''
+        sheet: SHEET_I5
       });
     }
 
@@ -190,8 +224,20 @@ function ensureResponseSheet(ss, name, targetHeaders, formatterFn) {
 
   var headerAliases = {
     'nama supervisor/observer': ['nama supervisor'],
-    'catatan umum': ['catatan tambahan', 'catatan']
+    'catatan umum supervisor': ['catatan umum', 'catatan tambahan', 'catatan'],
+    '% ya bag. a (isi buku panduan)': ['% ya bag. a (buku panduan)'],
+    '% ya bag. b (ketersediaan daftar hadir)': ['% ya bag. b (daftar hadir)'],
+    '% ya bag. c (pengaturan kelas di lms)': ['% ya bag. c (kelas lms)'],
+    '% ya bag. e (prasarana pelatihan)': ['% ya bag. e (prasarana)'],
+    '% ya bag. f (sarana pelatihan)': ['% ya bag. f (sarana)']
   };
+
+  for (var itemIdx = 0; itemIdx < I5_ITEMS.length; itemIdx++) {
+    var itemInfo = I5_ITEMS[itemIdx];
+    headerAliases[normalizeHeaderKey(itemInfo.text)] = [
+      'butir ' + itemInfo.no + ' (ya/tidak)'
+    ];
+  }
 
   var newMatrix = [targetHeaders];
   for (var r = 1; r < allData.length; r++) {
@@ -295,7 +341,7 @@ function getHeadersInstrumen1() {
   return headers;
 }
 
-function appendInstrumen1(sheet, payload) {
+function buildRowInstrumen1(payload) {
   var id = payload.identity || {};
   var scores = payload.scores || {};
   var notes = payload.notes || {};
@@ -337,9 +383,25 @@ function appendInstrumen1(sheet, payload) {
     row.push(notes[key] || '');
   }
 
+  return row;
+}
+
+function appendInstrumen1(sheet, payload) {
+  var row = buildRowInstrumen1(payload);
   sheet.appendRow(row);
   var lastRow = sheet.getLastRow();
   formatInstrumen1Columns(sheet, lastRow, lastRow);
+}
+
+function updateInstrumen1(sheet, payload) {
+  var targetRow = findRowByResponseId(sheet, payload.responseId);
+  if (targetRow === -1) {
+    return { status: 'error', message: 'Nomor responden tidak ditemukan pada Instrumen 1.' };
+  }
+  var row = buildRowInstrumen1(payload);
+  sheet.getRange(targetRow, 1, 1, row.length).setValues([row]);
+  formatInstrumen1Columns(sheet, targetRow, targetRow);
+  return { status: 'success', sheet: SHEET_I1, updated: true };
 }
 
 function formatInstrumen1Columns(sheet, startRow, endRow) {
@@ -363,35 +425,35 @@ function getHeadersInstrumen5() {
   var headers = [
     'Timestamp Server',
     'ID Respon',
-    'Nama Program/Kegiatan',
-    'Lokasi / Penyelenggara',
-    'Hari, Tanggal',
-    'Nama Fasilitator yang Diamati',
-    'Nama Supervisor/Observer',
+    'Nama program/kegiatan',
+    'Lokasi / penyelenggara',
+    'Hari, tanggal',
+    'Nama fasilitator yang diamati',
+    'Nama supervisor/observer',
     'Ruangan'
   ];
 
-  for (var i = 0; i < I5_ITEM_NUMBERS.length; i++) {
-    var no = I5_ITEM_NUMBERS[i];
-    headers.push('Butir ' + no + ' (Ya/Tidak)');
-    headers.push('Catatan Butir ' + no);
+  for (var i = 0; i < I5_ITEMS.length; i++) {
+    var item = I5_ITEMS[i];
+    headers.push(item.text);
+    headers.push('Catatan Butir ' + item.no);
   }
 
-  headers.push('Catatan Umum');
+  headers.push('Catatan Umum Supervisor');
   headers.push('Butir Terjawab');
   headers.push('Total Ya');
   headers.push('Total Tidak');
   headers.push('% Ya Keseluruhan');
-  headers.push('% Ya Bag. A (Buku Panduan)');
-  headers.push('% Ya Bag. B (Daftar Hadir)');
-  headers.push('% Ya Bag. C (Kelas LMS)');
-  headers.push('% Ya Bag. E (Prasarana)');
-  headers.push('% Ya Bag. F (Sarana)');
+  headers.push('% Ya Bag. A (Isi buku panduan)');
+  headers.push('% Ya Bag. B (Ketersediaan daftar hadir)');
+  headers.push('% Ya Bag. C (Pengaturan kelas di LMS)');
+  headers.push('% Ya Bag. E (Prasarana pelatihan)');
+  headers.push('% Ya Bag. F (Sarana pelatihan)');
 
   return headers;
 }
 
-function appendInstrumen5(sheet, payload) {
+function buildRowInstrumen5(payload) {
   var id = payload.identity || {};
   var answers = payload.answers || {};
   var notes = payload.notes || {};
@@ -421,8 +483,8 @@ function appendInstrumen5(sheet, payload) {
     id.ruangan || ''
   ];
 
-  for (var i = 0; i < I5_ITEM_NUMBERS.length; i++) {
-    var no = I5_ITEM_NUMBERS[i];
+  for (var i = 0; i < I5_ITEMS.length; i++) {
+    var no = I5_ITEMS[i].no;
     var key = 'adm_' + no;
     row.push(answers[key] || '');
     row.push(notes[key] || '');
@@ -439,9 +501,141 @@ function appendInstrumen5(sheet, payload) {
   row.push(getSecRatio('E'));
   row.push(getSecRatio('F'));
 
+  return row;
+}
+
+function appendInstrumen5(sheet, payload) {
+  var row = buildRowInstrumen5(payload);
   sheet.appendRow(row);
   var lastRow = sheet.getLastRow();
   formatInstrumen5Columns(sheet, lastRow, lastRow);
+}
+
+function updateInstrumen5(sheet, payload) {
+  var targetRow = findRowByResponseId(sheet, payload.responseId);
+  if (targetRow === -1) {
+    return { status: 'error', message: 'Nomor responden tidak ditemukan pada Instrumen 5.' };
+  }
+  var row = buildRowInstrumen5(payload);
+  sheet.getRange(targetRow, 1, 1, row.length).setValues([row]);
+  formatInstrumen5Columns(sheet, targetRow, targetRow);
+  return { status: 'success', sheet: SHEET_I5, updated: true };
+}
+
+/* ============================================================================
+ * TRACKING & PENCARIAN NOMOR RESPONDEN
+ * ============================================================================ */
+
+function findRowByResponseId(sheet, responseId) {
+  var needle = String(responseId || '').trim().toUpperCase();
+  if (!needle || !sheet) return -1;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return -1;
+
+  var ids = sheet.getRange(2, 2, lastRow - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || '').trim().toUpperCase() === needle) {
+      return i + 2;
+    }
+  }
+  return -1;
+}
+
+function lookupResponseById(ss, responseId) {
+  var target = String(responseId || '').trim();
+  if (!target) {
+    return { status: 'error', message: 'Nomor responden wajib diisi.' };
+  }
+
+  var sheet1 = ss.getSheetByName(SHEET_I1);
+  var rowIdx1 = findRowByResponseId(sheet1, target);
+  if (rowIdx1 !== -1) {
+    var row1 = sheet1.getRange(rowIdx1, 1, 1, getHeadersInstrumen1().length).getValues()[0];
+    var scores = {};
+    var notes1 = {};
+    for (var i = 0; i < I1_ITEM_KEYS.length; i++) {
+      var key1 = I1_ITEM_KEYS[i];
+      var rawScore = row1[20 + i * 2];
+      if (rawScore !== '' && rawScore !== null && !isNaN(Number(rawScore))) {
+        scores[key1] = Number(rawScore);
+      }
+      var note1 = cellToText(ss, row1[21 + i * 2]);
+      if (note1) notes1[key1] = note1;
+    }
+
+    return {
+      status: 'success',
+      instrument: 'instrumen_1',
+      data: {
+        responseId: cellToText(ss, row1[1]),
+        identity: {
+          namaProgram: cellToText(ss, row1[2]),
+          lokasi: cellToText(ss, row1[3]),
+          hariTanggal: cellToText(ss, row1[4]),
+          namaFasilitator: cellToText(ss, row1[5]),
+          namaSupervisor: cellToText(ss, row1[6])
+        },
+        scores: scores,
+        notes: notes1,
+        conclusion: {
+          kelebihan: cellToText(ss, row1[17]),
+          areaDitingkatkan: cellToText(ss, row1[18]),
+          umpanBalik: cellToText(ss, row1[19])
+        }
+      }
+    };
+  }
+
+  var sheet5 = ss.getSheetByName(SHEET_I5);
+  if (sheet5) {
+    sheet5 = ensureResponseSheet(ss, SHEET_I5, getHeadersInstrumen5(), formatInstrumen5Columns);
+    var rowIdx5 = findRowByResponseId(sheet5, target);
+    if (rowIdx5 !== -1) {
+      var row5 = sheet5.getRange(rowIdx5, 1, 1, getHeadersInstrumen5().length).getValues()[0];
+      var answers = {};
+      var notes5 = {};
+      for (var j = 0; j < I5_ITEMS.length; j++) {
+        var no = I5_ITEMS[j].no;
+        var key5 = 'adm_' + no;
+        var ans = cellToText(ss, row5[8 + j * 2]);
+        if (ans) answers[key5] = ans;
+        var note5 = cellToText(ss, row5[9 + j * 2]);
+        if (note5) notes5[key5] = note5;
+      }
+
+      return {
+        status: 'success',
+        instrument: 'instrumen_5',
+        data: {
+          responseId: cellToText(ss, row5[1]),
+          identity: {
+            namaProgram: cellToText(ss, row5[2]),
+            lokasi: cellToText(ss, row5[3]),
+            hariTanggal: cellToText(ss, row5[4]),
+            namaFasilitator: cellToText(ss, row5[5]),
+            namaSupervisor: cellToText(ss, row5[6]),
+            ruangan: cellToText(ss, row5[7])
+          },
+          answers: answers,
+          notes: notes5,
+          generalNote: cellToText(ss, row5[58])
+        }
+      };
+    }
+  }
+
+  return {
+    status: 'error',
+    message: 'Nomor responden "' + target + '" tidak ditemukan di database.'
+  };
+}
+
+function cellToText(ss, val) {
+  if (val === undefined || val === null) return '';
+  if (Object.prototype.toString.call(val) === '[object Date]' && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, ss.getSpreadsheetTimeZone(), 'dd/MM/yyyy');
+  }
+  return String(val);
 }
 
 function formatInstrumen5Columns(sheet, startRow, endRow) {

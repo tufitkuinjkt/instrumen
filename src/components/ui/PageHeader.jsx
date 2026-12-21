@@ -1,6 +1,14 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Check, ClipboardCheck, Copy, Home, Settings, ShieldCheck } from 'lucide-react';
+import {
+  Check,
+  ClipboardCheck,
+  Copy,
+  FileSearch,
+  Home,
+  Settings,
+  ShieldCheck,
+} from 'lucide-react';
 import Button from './Button';
 
 export default function PageHeader({ title, subtitle, badgeText, onOpenBackendSettings }) {
@@ -75,6 +83,18 @@ export default function PageHeader({ title, subtitle, badgeText, onOpenBackendSe
             >
               <ClipboardCheck className="w-3.5 h-3.5" />
               Instrumen 5
+            </Link>
+
+            <Link
+              to="/tracking"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors ${
+                location.pathname === '/tracking'
+                  ? 'bg-navy-700 text-white border-navy-700'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <FileSearch className="w-3.5 h-3.5" />
+              Tracking / Edit
             </Link>
 
             <Button

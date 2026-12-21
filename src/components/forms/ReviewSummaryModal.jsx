@@ -12,6 +12,7 @@ export default function ReviewSummaryModal({
   submitError = '',
   title = 'Ringkasan Sebelum Dikirim',
   subtitle = '',
+  confirmLabel = 'Konfirmasi & Simpan',
   identity = {},
   stats = [],
   tableHeaders = [],
@@ -189,7 +190,7 @@ export default function ReviewSummaryModal({
                 loading={isSubmitting}
                 onClick={onConfirmSubmit}
               >
-                {isSubmitting ? 'Menyimpan ke Google Sheets...' : 'Konfirmasi & Simpan'}
+                {isSubmitting ? 'Menyimpan ke Google Sheets...' : confirmLabel}
               </Button>
             </div>
           </motion.div>

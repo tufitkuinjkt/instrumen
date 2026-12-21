@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, MessageSquarePlus, X } from 'lucide-react';
 
 export default function YesNoQuestionCard({
@@ -11,6 +11,10 @@ export default function YesNoQuestionCard({
   onNoteChange,
 }) {
   const [showNote, setShowNote] = useState(Boolean(note));
+
+  useEffect(() => {
+    if (note) setShowNote(true);
+  }, [note]);
 
   return (
     <div

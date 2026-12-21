@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Copy,
   Database,
+  FileSearch,
   GraduationCap,
   Settings,
 } from 'lucide-react';
@@ -189,6 +190,29 @@ export default function PortalPage({ onOpenBackendSettings }) {
             );
           })}
         </div>
+
+        <Card delay={0.24} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="p-3 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl shrink-0">
+              <FileSearch className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Tracking & Edit Data Responden
+              </h3>
+              <p className="text-sm text-slate-600 mt-0.5">
+                Sudah mengirim form dan perlu memperbaiki jawaban? Masukkan nomor responden dari
+                pengelola database pada menu Tracking.
+              </p>
+            </div>
+          </div>
+          <Link to="/tracking" className="shrink-0">
+            <Button variant="outline" icon={FileSearch}>
+              Buka Tracking / Edit
+              <ArrowRight className="w-4 h-4" />
+            </Button>
+          </Link>
+        </Card>
       </main>
     </div>
   );

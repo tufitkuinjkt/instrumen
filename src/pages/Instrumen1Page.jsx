@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Award, BarChart3, CheckCircle2, FileText, RotateCcw, Send } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Award, BarChart3, CheckCircle2, FileText, RotateCcw, Send, X } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -42,8 +43,28 @@ const INITIAL_DRAFT = {
   },
 };
 
+function normalizeEditDraft1(editData) {
+  return {
+    identity: { ...INITIAL_DRAFT.identity, ...(editData?.identity || {}) },
+    scores: { ...(editData?.scores || {}) },
+    notes: { ...(editData?.notes || {}) },
+    conclusion: { ...INITIAL_DRAFT.conclusion, ...(editData?.conclusion || {}) },
+  };
+}
+
 export default function Instrumen1Page({ onOpenBackendSettings }) {
-  const [draft, setDraft, clearDraft] = useLocalDraft('ppkb_draft_instrumen_1', INITIAL_DRAFT);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [storedDraft, setStoredDraft, clearStoredDraft] = useLocalDraft(
+    'ppkb_draft_instrumen_1',
+    INITIAL_DRAFT
+  );
+  const [editingId, setEditingId] = useState(() => location.state?.editData?.responseId || '');
+  const [editDraft, setEditDraft] = useState(() =>
+    location.state?.editData ? normalizeEditDraft1(location.state.editData) : INITIAL_DRAFT
+  );
+
   const [identityErrors, setIdentityErrors] = useState({});
   const [missingItemIds, setMissingItemIds] = useState([]);
   const [conclusionErrors, setConclusionErrors] = useState({});
@@ -53,6 +74,26 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successData, setSuccessData] = useState(null);
   const [resetCount, setResetCount] = useState(0);
+
+  useEffect(() => {
+    const incoming = location.state?.editData;
+    if (incoming && incoming.responseId) {
+      setEditingId(incoming.responseId);
+      setEditDraft(normalizeEditDraft1(incoming));
+      setIdentityErrors({});
+      setMissingItemIds([]);
+      setConclusionErrors({});
+      setValidationError('');
+      setSubmitError('');
+      setSuccessData(null);
+      setResetCount((prev) => prev + 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [location.state]);
+
+  const isEditMode = Boolean(editingId);
+  const draft = isEditMode ? editDraft : storedDraft;
+  const setDraft = isEditMode ? setEditDraft : setStoredDraft;
 
   const summary = useMemo(() => calculateInstrumen1Summary(draft.scores), [draft.scores]);
 
@@ -157,8 +198,11 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
 
   const handleConfirmSubmit = async () => {
     setSubmitError('');
-    const responseId = `I1-${Date.now().toString(36).toUpperCase()}`;
+    const responseId = isEditMode
+      ? editingId
+      : `I1-${Date.now().toString(36).toUpperCase()}`;
     const payload = {
+      action: isEditMode ? 'update' : 'create',
       instrument: 'instrumen_1',
       responseId,
       submittedAt: new Date().toISOString(),
@@ -200,10 +244,11 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
       await submitToGoogleSheet(payload);
       setIsReviewOpen(false);
       setSuccessData({
-        responseId,
+        isEditMode,
         rataRata: formatScore(summary.overall.rataRata),
         persentase: formatPercent(summary.overall.persentase),
         terisi: `${summary.overall.butirTerisi} / ${summary.overall.jumlahButir}`,
+        fasilitator: draft.identity.namaFasilitator || '—',
       });
     } catch (err) {
       setSubmitError(err.message || 'Terjadi kesalahan saat mengirim data.');
@@ -212,8 +257,26 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
     }
   };
 
+  const handleExitEditMode = () => {
+    setEditingId('');
+    setEditDraft(INITIAL_DRAFT);
+    setIdentityErrors({});
+    setMissingItemIds([]);
+    setConclusionErrors({});
+    setValidationError('');
+    setSubmitError('');
+    setResetCount((prev) => prev + 1);
+    navigate('/instrumen-1', { replace: true, state: null });
+  };
+
   const handleResetAll = () => {
-    clearDraft();
+    if (isEditMode) {
+      setEditingId('');
+      setEditDraft(INITIAL_DRAFT);
+      navigate('/instrumen-1', { replace: true, state: null });
+    } else {
+      clearStoredDraft();
+    }
     setIdentityErrors({});
     setMissingItemIds([]);
     setConclusionErrors({});
@@ -279,6 +342,26 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
             </div>
           </div>
         </Card>
+
+        {isEditMode && (
+          <AlertBanner variant="warning" title="Mode Edit Data Responden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p>
+                Seluruh jawaban awal telah dimuat. Silakan ubah bagian yang diperlukan lalu klik{' '}
+                <strong>Simpan Perubahan Observasi</strong> di bagian bawah.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={X}
+                onClick={handleExitEditMode}
+                className="shrink-0"
+              >
+                Batalkan Edit
+              </Button>
+            </div>
+          </AlertBanner>
+        )}
 
         {validationError && <AlertBanner variant="error">{validationError}</AlertBanner>}
 
@@ -397,7 +480,7 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
             onClick={handleOpenReview}
             className="shrink-0"
           >
-            Kirim Hasil Observasi
+            {isEditMode ? 'Simpan Perubahan Observasi' : 'Kirim Hasil Observasi'}
           </Button>
         </Card>
       </main>
@@ -408,8 +491,9 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
         onConfirmSubmit={handleConfirmSubmit}
         isSubmitting={isSubmitting}
         submitError={submitError}
-        title="Ringkasan Skor Sebelum Dikirim"
+        title={isEditMode ? 'Ringkasan Perubahan Sebelum Disimpan' : 'Ringkasan Skor Sebelum Dikirim'}
         subtitle={INSTRUMEN_1_META.title}
+        confirmLabel={isEditMode ? 'Konfirmasi & Simpan Perubahan' : 'Konfirmasi & Simpan'}
         identity={draft.identity}
         stats={[
           {
@@ -477,7 +561,7 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
         isOpen={Boolean(successData)}
         onClose={() => setSuccessData(null)}
         onResetNew={handleResetAll}
-        responseId={successData?.responseId}
+        isEditMode={Boolean(successData?.isEditMode)}
         instrumentTitle={INSTRUMEN_1_META.title}
         highlights={
           successData
@@ -485,7 +569,7 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
                 { label: 'Butir Terisi', value: successData.terisi },
                 { label: 'Rata-rata Skor', value: successData.rataRata },
                 { label: 'Persentase Capaian', value: successData.persentase },
-                { label: 'Fasilitator', value: draft.identity.namaFasilitator || '—' },
+                { label: 'Fasilitator', value: successData.fasilitator },
               ]
             : []
         }

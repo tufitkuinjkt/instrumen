@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MessageSquarePlus } from 'lucide-react';
 import { INSTRUMEN_1_SCALE } from '../../data/instrumen1';
 
@@ -38,6 +38,10 @@ export default function ScaleQuestionCard({
   onNoteChange,
 }) {
   const [showNote, setShowNote] = useState(Boolean(note));
+
+  useEffect(() => {
+    if (note) setShowNote(true);
+  }, [note]);
 
   return (
     <div

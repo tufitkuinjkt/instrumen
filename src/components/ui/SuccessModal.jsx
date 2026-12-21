@@ -6,7 +6,7 @@ export default function SuccessModal({
   isOpen,
   onClose,
   onResetNew,
-  responseId,
+  isEditMode = false,
   instrumentTitle,
   highlights = [],
 }) {
@@ -37,15 +37,16 @@ export default function SuccessModal({
               </div>
 
               <div className="space-y-1">
-                <h2 className="text-lg font-bold text-slate-900">Data Berhasil Disimpan</h2>
+                <h2 className="text-lg font-bold text-slate-900">
+                  {isEditMode ? 'Perubahan Berhasil Disimpan' : 'Data Berhasil Disimpan'}
+                </h2>
                 <p className="text-sm text-slate-500">{instrumentTitle}</p>
               </div>
 
-              {responseId && (
-                <div className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
-                  ID Respon: <span className="font-mono font-semibold text-slate-900">{responseId}</span>
-                </div>
-              )}
+              <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                Jika di kemudian hari perlu mengubah isian, silakan hubungi pengelola database untuk
+                meminta nomor responden Anda dan gunakan menu <strong>Tracking / Edit</strong>.
+              </p>
 
               {highlights.length > 0 && (
                 <div className="grid grid-cols-2 gap-2.5 text-left">
