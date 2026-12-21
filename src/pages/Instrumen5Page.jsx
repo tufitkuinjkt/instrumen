@@ -262,7 +262,6 @@ export default function Instrumen5Page({ onOpenBackendSettings }) {
                     value={draft.answers[item.id] || ''}
                     note={draft.notes[item.id]}
                     error={missingItemIds.includes(item.id)}
-                    showNoteOption={false}
                     onChange={handleAnswerChange}
                     onNoteChange={handleNoteChange}
                   />
