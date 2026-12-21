@@ -1,0 +1,878 @@
+/**
+ * Google Apps Script Backend untuk Formulir Supervisi PPKB Guru PAI
+ * Menyimpan hasil Instrumen 1 dan Instrumen 5 ke Google Sheets
+ * serta menyediakan Dashboard Visual (Bagan Umum & Individu).
+ *
+ * Cara pasang / pembaruan:
+ * 1. Buka Google Spreadsheet Anda -> Extensions -> Apps Script.
+ * 2. Hapus kode lama, tempel seluruh kode ini, lalu simpan (Ctrl + S).
+ * 3. Pilih fungsi `initSheets` pada toolbar atas lalu klik Run (untuk membuat
+ *    tab data + 4 tab dashboard visual beserta bagannya).
+ * 4. Klik Deploy -> New deployment (atau Manage deployments -> Edit -> New version):
+ *    - Type: Web app
+ *    - Execute as: Me
+ *    - Who has access: Anyone
+ * 5. Salin URL Web App (/exec) ke VITE_GAS_WEBAPP_URL di .env / Cloudflare.
+ */
+
+var SHEET_I1 = 'Resp_Instrumen_1';
+var SHEET_I5 = 'Resp_Instrumen_5';
+var DASH_UMUM_I1 = 'Dashboard_Umum_I1';
+var DASH_INDIVIDU_I1 = 'Dashboard_Individu_I1';
+var DASH_UMUM_I5 = 'Dashboard_Umum_I5';
+var DASH_INDIVIDU_I5 = 'Dashboard_Individu_I5';
+
+var I1_ITEM_KEYS = [
+  'b1_1', 'b1_2', 'b1_3', 'b1_4', 'b1_5', 'b1_6',
+  'b2_1', 'b2_2', 'b2_3', 'b2_4', 'b2_5', 'b2_6', 'b2_7', 'b2_8',
+  'b2_9', 'b2_10', 'b2_11', 'b2_12', 'b2_13', 'b2_14', 'b2_15',
+  'b3_1', 'b3_2', 'b3_3', 'b3_4', 'b3_5', 'b3_6', 'b3_7', 'b3_8', 'b3_9'
+];
+
+var I1_ASPECTS = [
+  { label: '1A - Suasana positif & inklusif', indices: [0, 1] },
+  { label: '1B - Tujuan & relevansi materi', indices: [2, 3] },
+  { label: '1C - Keterlibatan awal & rasa ingin tahu', indices: [4, 5] },
+  { label: '2A - Pendekatan MODERAT', indices: [6, 7, 8, 9, 10, 11, 12] },
+  { label: '2B - Pembelajaran berkesadaran', indices: [13, 14] },
+  { label: '2C - Pembelajaran bermakna', indices: [15, 16] },
+  { label: '2D - Pembelajaran menggembirakan', indices: [17, 18] },
+  { label: '2E - Sumber belajar / media', indices: [19, 20] },
+  { label: '3A - Refleksi & pemaknaan', indices: [21, 22, 23] },
+  { label: '3B - Aplikasi & transfer belajar', indices: [24, 25] },
+  { label: '3C - Umpan balik & penguatan', indices: [26, 27] },
+  { label: '3D - Evaluasi pembelajaran', indices: [28] },
+  { label: '3E - Menutup sesi dengan jelas', indices: [29] }
+];
+
+var I5_ITEM_NUMBERS = [
+  1, 2, 3, 4, 5, 6,
+  7, 8,
+  9, 10, 11, 12, 13,
+  21, 22, 23, 24, 25,
+  26, 27, 28, 29, 30, 31, 32
+];
+
+var I5_SECTIONS = [
+  { code: 'A', label: 'A - Isi buku panduan', indices: [0, 1, 2, 3, 4, 5], pctCol: 'L' },
+  { code: 'B', label: 'B - Ketersediaan daftar hadir', indices: [6, 7], pctCol: 'M' },
+  { code: 'C', label: 'C - Pengaturan kelas di LMS', indices: [8, 9, 10, 11, 12], pctCol: 'N' },
+  { code: 'E', label: 'E - Prasarana pelatihan', indices: [13, 14, 15, 16, 17], pctCol: 'O' },
+  { code: 'F', label: 'F - Sarana pelatihan', indices: [18, 19, 20, 21, 22, 23, 24], pctCol: 'P' }
+];
+
+function doGet() {
+  return jsonResponse({
+    status: 'ok',
+    service: 'Supervisi PPKB Guru PAI API',
+    sheets: [
+      SHEET_I1,
+      DASH_UMUM_I1,
+      DASH_INDIVIDU_I1,
+      SHEET_I5,
+      DASH_UMUM_I5,
+      DASH_INDIVIDU_I5
+    ],
+    timestamp: new Date().toISOString()
+  });
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse({ status: 'error', message: 'Payload kosong.' });
+    }
+
+    var payload = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    if (payload.instrument === 'instrumen_1') {
+      var sheet1 = ensureResponseSheet(ss, SHEET_I1, getHeadersInstrumen1());
+      appendInstrumen1(sheet1, payload);
+      ensureDashboardUmumI1(ss, false);
+      ensureDashboardIndividuI1(ss, false);
+      return jsonResponse({
+        status: 'success',
+        sheet: SHEET_I1,
+        responseId: payload.responseId || ''
+      });
+    }
+
+    if (payload.instrument === 'instrumen_5') {
+      var sheet5 = ensureResponseSheet(ss, SHEET_I5, getHeadersInstrumen5());
+      appendInstrumen5(sheet5, payload);
+      ensureDashboardUmumI5(ss, false);
+      ensureDashboardIndividuI5(ss, false);
+      return jsonResponse({
+        status: 'success',
+        sheet: SHEET_I5,
+        responseId: payload.responseId || ''
+      });
+    }
+
+    return jsonResponse({
+      status: 'error',
+      message: 'Jenis instrumen tidak dikenali.'
+    });
+  } catch (err) {
+    return jsonResponse({
+      status: 'error',
+      message: err && err.message ? err.message : String(err)
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Jalankan fungsi ini sekali secara manual untuk membuat seluruh sheet data
+ * dan membangun ulang seluruh tab dashboard visual & bagan.
+ */
+function initSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureResponseSheet(ss, SHEET_I1, getHeadersInstrumen1());
+  ensureResponseSheet(ss, SHEET_I5, getHeadersInstrumen5());
+  ensureDashboardUmumI1(ss, true);
+  ensureDashboardIndividuI1(ss, true);
+  ensureDashboardUmumI5(ss, true);
+  ensureDashboardIndividuI5(ss, true);
+}
+
+function ensureResponseSheet(ss, name, headers) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+    var headerRange = sheet.getRange(1, 1, 1, headers.length);
+    headerRange.setBackground('#1F3864');
+    headerRange.setFontColor('#FFFFFF');
+    headerRange.setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getHeadersInstrumen1() {
+  var headers = [
+    'Timestamp Server',
+    'ID Respon',
+    'Nama Program/Kegiatan',
+    'Lokasi / Penyelenggara',
+    'Hari, Tanggal',
+    'Nama Fasilitator',
+    'Nama Supervisor/Observer',
+    'Rata-rata Bag. 1',
+    '% Capaian Bag. 1',
+    'Rata-rata Bag. 2',
+    '% Capaian Bag. 2',
+    'Rata-rata Bag. 3',
+    '% Capaian Bag. 3',
+    'Butir Terisi',
+    'Total Skor',
+    'Rata-rata Keseluruhan',
+    '% Capaian Keseluruhan',
+    'Kelebihan',
+    'Area yang Perlu Ditingkatkan',
+    'Umpan Balik'
+  ];
+
+  for (var i = 0; i < I1_ITEM_KEYS.length; i++) {
+    var key = I1_ITEM_KEYS[i].toUpperCase();
+    headers.push('Skor ' + key);
+    headers.push('Catatan ' + key);
+  }
+
+  return headers;
+}
+
+function appendInstrumen1(sheet, payload) {
+  var id = payload.identity || {};
+  var scores = payload.scores || {};
+  var notes = payload.notes || {};
+  var conc = payload.conclusion || {};
+  var summary = payload.summary || {};
+  var secs = summary.sections || [];
+  var overall = summary.overall || {};
+
+  var s1 = secs[0] || {};
+  var s2 = secs[1] || {};
+  var s3 = secs[2] || {};
+
+  var row = [
+    new Date(),
+    payload.responseId || '',
+    id.namaProgram || '',
+    id.lokasi || '',
+    id.hariTanggal || '',
+    id.namaFasilitator || '',
+    id.namaSupervisor || '',
+    toNumericOrBlank(s1.rataRata),
+    toRatioOrBlank(s1.persentase),
+    toNumericOrBlank(s2.rataRata),
+    toRatioOrBlank(s2.persentase),
+    toNumericOrBlank(s3.rataRata),
+    toRatioOrBlank(s3.persentase),
+    overall.butirTerisi || 0,
+    overall.totalSkor || 0,
+    toNumericOrBlank(overall.rataRata),
+    toRatioOrBlank(overall.persentase),
+    conc.kelebihan || '',
+    conc.areaDitingkatkan || '',
+    conc.umpanBalik || ''
+  ];
+
+  for (var i = 0; i < I1_ITEM_KEYS.length; i++) {
+    var key = I1_ITEM_KEYS[i];
+    row.push(scores[key] !== undefined && scores[key] !== null ? Number(scores[key]) : '');
+    row.push(notes[key] || '');
+  }
+
+  sheet.appendRow(row);
+  var lastRow = sheet.getLastRow();
+  sheet.getRange(lastRow, 8).setNumberFormat('0.00');
+  sheet.getRange(lastRow, 9).setNumberFormat('0.0%');
+  sheet.getRange(lastRow, 10).setNumberFormat('0.00');
+  sheet.getRange(lastRow, 11).setNumberFormat('0.0%');
+  sheet.getRange(lastRow, 12).setNumberFormat('0.00');
+  sheet.getRange(lastRow, 13).setNumberFormat('0.0%');
+  sheet.getRange(lastRow, 16).setNumberFormat('0.00');
+  sheet.getRange(lastRow, 17).setNumberFormat('0.0%');
+}
+
+function getHeadersInstrumen5() {
+  var headers = [
+    'Timestamp Server',
+    'ID Respon',
+    'Nama Program/Kegiatan',
+    'Lokasi / Penyelenggara',
+    'Hari, Tanggal',
+    'Nama Fasilitator yang Diamati',
+    'Nama Supervisor/Observer',
+    'Butir Terjawab',
+    'Total Ya',
+    'Total Tidak',
+    '% Ya Keseluruhan',
+    '% Ya Bag. A (Buku Panduan)',
+    '% Ya Bag. B (Daftar Hadir)',
+    '% Ya Bag. C (Kelas LMS)',
+    '% Ya Bag. E (Prasarana)',
+    '% Ya Bag. F (Sarana)'
+  ];
+
+  for (var i = 0; i < I5_ITEM_NUMBERS.length; i++) {
+    var no = I5_ITEM_NUMBERS[i];
+    headers.push('Butir ' + no + ' (Ya/Tidak)');
+    headers.push('Catatan Butir ' + no);
+  }
+
+  return headers;
+}
+
+function appendInstrumen5(sheet, payload) {
+  var id = payload.identity || {};
+  var answers = payload.answers || {};
+  var notes = payload.notes || {};
+  var summary = payload.summary || {};
+  var secs = summary.sections || [];
+  var overall = summary.overall || {};
+
+  var secMap = {};
+  for (var s = 0; s < secs.length; s++) {
+    secMap[secs[s].code] = secs[s];
+  }
+
+  function getSecRatio(secCode) {
+    var sec = secMap[secCode];
+    if (!sec) return '';
+    return toRatioOrBlank(sec.persentaseYa);
+  }
+
+  var row = [
+    new Date(),
+    payload.responseId || '',
+    id.namaProgram || '',
+    id.lokasi || '',
+    id.hariTanggal || '',
+    id.namaFasilitator || '',
+    id.namaSupervisor || '',
+    overall.terjawab || 0,
+    overall.ya || 0,
+    overall.tidak || 0,
+    toRatioOrBlank(overall.persentaseYa),
+    getSecRatio('A'),
+    getSecRatio('B'),
+    getSecRatio('C'),
+    getSecRatio('E'),
+    getSecRatio('F')
+  ];
+
+  for (var i = 0; i < I5_ITEM_NUMBERS.length; i++) {
+    var no = I5_ITEM_NUMBERS[i];
+    var key = 'adm_' + no;
+    row.push(answers[key] || '');
+    row.push(notes[key] || '');
+  }
+
+  sheet.appendRow(row);
+  var lastRow = sheet.getLastRow();
+  sheet.getRange(lastRow, 11, 1, 6).setNumberFormat('0.0%');
+}
+
+/* ============================================================================
+ * BAGIAN DASHBOARD VISUAL & BAGAN (UMUM & INDIVIDU)
+ * ============================================================================ */
+
+function ensureDashboardUmumI1(ss, forceRebuild) {
+  var sheet = ss.getSheetByName(DASH_UMUM_I1);
+  if (sheet && !forceRebuild) return sheet;
+
+  sheet = prepareDashboardSheet(ss, DASH_UMUM_I1);
+  setBanner(
+    sheet,
+    'DASHBOARD UMUM – INSTRUMEN 1 (OBSERVASI TATAP MUKA DI KELAS)',
+    'Rekapitulasi seluruh responden secara agregat (otomatis terbarui saat data baru masuk).',
+    4
+  );
+
+  // KPI Ringkasan Umum (Row 4-7)
+  styleTableHeader(sheet.getRange('A4:B4'), ['Indikator Umum', 'Nilai']);
+  sheet.getRange('A5:A7').setValues([
+    ['Total Observasi Masuk'],
+    ['Rata-rata Skor Keseluruhan (1–4)'],
+    ['Rata-rata Persentase Capaian']
+  ]);
+  sheet.getRange('B5').setFormula("=COUNTA('" + SHEET_I1 + "'!B2:B)");
+  sheet.getRange('B6').setFormula("=IFERROR(AVERAGE('" + SHEET_I1 + "'!P2:P), 0)");
+  sheet.getRange('B7').setFormula("=IFERROR(AVERAGE('" + SHEET_I1 + "'!Q2:Q), 0)");
+  sheet.getRange('B5').setNumberFormat('0');
+  sheet.getRange('B6').setNumberFormat('0.00');
+  sheet.getRange('B7').setNumberFormat('0.0%');
+  styleDataBlock(sheet.getRange('A5:B7'));
+
+  // Tabel 1: Rata-rata per Bagian (Row 9-12)
+  styleTableHeader(sheet.getRange('A9:C9'), ['Bagian', 'Rata-rata Skor', 'Rata-rata Capaian']);
+  sheet.getRange('A10:C12').setValues([
+    ['Bagian 1: Kegiatan Awal', "=IFERROR(AVERAGE('" + SHEET_I1 + "'!H2:H), 0)", "=IFERROR(AVERAGE('" + SHEET_I1 + "'!I2:I), 0)"],
+    ['Bagian 2: Kegiatan Inti', "=IFERROR(AVERAGE('" + SHEET_I1 + "'!J2:J), 0)", "=IFERROR(AVERAGE('" + SHEET_I1 + "'!K2:K), 0)"],
+    ['Bagian 3: Kegiatan Penutup', "=IFERROR(AVERAGE('" + SHEET_I1 + "'!L2:L), 0)", "=IFERROR(AVERAGE('" + SHEET_I1 + "'!M2:M), 0)"]
+  ]);
+  sheet.getRange('B10:B12').setNumberFormat('0.00');
+  sheet.getRange('C10:C12').setNumberFormat('0.0%');
+  styleDataBlock(sheet.getRange('A10:C12'));
+
+  // Tabel 2: Rata-rata per Aspek (13 Aspek, Row 14-27)
+  styleTableHeader(sheet.getRange('A14:B14'), ['Aspek Observasi (13 Aspek)', 'Rata-rata Skor']);
+  var aspectRows = [];
+  for (var a = 0; a < I1_ASPECTS.length; a++) {
+    var aspect = I1_ASPECTS[a];
+    var colRefs = [];
+    for (var j = 0; j < aspect.indices.length; j++) {
+      var colLet = colLetter(21 + aspect.indices[j] * 2);
+      colRefs.push("'" + SHEET_I1 + "'!" + colLet + '2:' + colLet);
+    }
+    aspectRows.push([aspect.label, '=IFERROR(AVERAGE(' + colRefs.join(', ') + '), 0)']);
+  }
+  sheet.getRange(15, 1, aspectRows.length, 2).setValues(aspectRows);
+  sheet.getRange(15, 2, aspectRows.length, 1).setNumberFormat('0.00');
+  styleDataBlock(sheet.getRange(15, 1, aspectRows.length, 2));
+
+  // Tabel 3: Rekap per Fasilitator (Row 30+)
+  sheet.getRange('A29').setValue('Rekapitulasi Rata-rata per Fasilitator').setFontWeight('bold').setFontColor('#1F3864');
+  sheet.getRange('A30').setFormula(
+    '=IFERROR(QUERY(\'' + SHEET_I1 + '\'!A:Q, "SELECT F, AVG(P), AVG(Q), COUNT(B) WHERE F <> \'\' GROUP BY F ORDER BY AVG(P) DESC LABEL F \'Nama Fasilitator\', AVG(P) \'Rata-rata Skor\', AVG(Q) \'Rata-rata % Capaian\', COUNT(B) \'Jml Observasi\'", 1), "Belum ada data")'
+  );
+  sheet.getRange('A30:D30').setBackground('#1F3864').setFontColor('#FFFFFF').setFontWeight('bold');
+  sheet.getRange('B31:B60').setNumberFormat('0.00');
+  sheet.getRange('C31:C60').setNumberFormat('0.0%');
+  sheet.getRange('D31:D60').setNumberFormat('0');
+
+  sheet.setColumnWidth(1, 290);
+  sheet.setColumnWidth(2, 130);
+  sheet.setColumnWidth(3, 145);
+  sheet.setColumnWidth(4, 120);
+
+  // Bagan 1: Skor per Bagian (Umum)
+  var chart1 = sheet.newChart()
+    .setChartType(Charts.ChartType.COLUMN)
+    .addRange(sheet.getRange('A9:B12'))
+    .setNumHeaders(1)
+    .setOption('title', 'Rata-rata Skor per Bagian (Umum)')
+    .setOption('legend', { position: 'none' })
+    .setOption('colors', ['#1F3864'])
+    .setOption('vAxis', { minValue: 0, maxValue: 4, title: 'Skor (1–4)' })
+    .setPosition(4, 6, 0, 0)
+    .build();
+  sheet.insertChart(chart1);
+
+  // Bagan 2: Profil 13 Aspek (Umum)
+  var chart2 = sheet.newChart()
+    .setChartType(Charts.ChartType.BAR)
+    .addRange(sheet.getRange('A14:B27'))
+    .setNumHeaders(1)
+    .setOption('title', 'Profil Rata-rata Skor per Aspek (Seluruh Observasi)')
+    .setOption('legend', { position: 'none' })
+    .setOption('colors', ['#2B4C8C'])
+    .setOption('hAxis', { minValue: 0, maxValue: 4, title: 'Rata-rata Skor (1–4)' })
+    .setPosition(18, 6, 0, 0)
+    .build();
+  sheet.insertChart(chart2);
+
+  // Bagan 3: Perbandingan antar Fasilitator (Umum)
+  var chart3 = sheet.newChart()
+    .setChartType(Charts.ChartType.BAR)
+    .addRange(sheet.getRange('A30:B55'))
+    .setNumHeaders(1)
+    .setOption('title', 'Perbandingan Rata-rata Skor antar Fasilitator')
+    .setOption('legend', { position: 'none' })
+    .setOption('colors', ['#059669'])
+    .setOption('hAxis', { minValue: 0, maxValue: 4, title: 'Rata-rata Skor (1–4)' })
+    .setPosition(34, 6, 0, 0)
+    .build();
+  sheet.insertChart(chart3);
+
+  return sheet;
+}
+
+function ensureDashboardIndividuI1(ss, forceRebuild) {
+  var sheet = ss.getSheetByName(DASH_INDIVIDU_I1);
+  if (sheet && !forceRebuild) return sheet;
+
+  sheet = prepareDashboardSheet(ss, DASH_INDIVIDU_I1);
+  setBanner(
+    sheet,
+    'DASHBOARD INDIVIDU – INSTRUMEN 1 (DETAIL PER RESPONDEN)',
+    'Pilih ID Respon pada sel kuning B4, atau biarkan kosong untuk otomatis menampilkan respon terbaru.',
+    4
+  );
+
+  // Selector Responden (Row 4-6)
+  sheet.getRange('A4:A6').setValues([
+    ['Pilih ID Respon (Dropdown)'],
+    ['ID Respon Aktif'],
+    ['Baris Sumber']
+  ]).setFontWeight('bold').setBackground('#D9E2F3');
+  sheet.getRange('B4').setBackground('#FFF2CC').setFontWeight('bold');
+  sheet.getRange('C4').setValue('← Pilih ID dari daftar (kosong = terbaru)').setFontColor('#475569').setFontStyle('italic');
+
+  var respSheet = ss.getSheetByName(SHEET_I1);
+  if (respSheet) {
+    var rule = SpreadsheetApp.newDataValidation()
+      .requireValueInRange(respSheet.getRange('B2:B'), true)
+      .setAllowInvalid(true)
+      .build();
+    sheet.getRange('B4').setDataValidation(rule);
+  }
+
+  sheet.getRange('B5').setFormula(
+    '=IF(LEN(B4)>0, B4, IFERROR(INDEX(\'' + SHEET_I1 + '\'!$B$2:$B, COUNTA(\'' + SHEET_I1 + '\'!$B$2:$B)), ""))'
+  );
+  sheet.getRange('B6').setFormula('=IFERROR(MATCH(B5, \'' + SHEET_I1 + '\'!$B:$B, 0), 0)');
+  styleDataBlock(sheet.getRange('B4:B6'));
+
+  // Identitas Individu (Row 8-13)
+  styleTableHeader(sheet.getRange('A8:B8'), ['Identitas Responden', 'Keterangan']);
+  sheet.getRange('A9:B13').setValues([
+    ['Nama Program/Kegiatan', '=IF($B$6>0, INDEX(\'' + SHEET_I1 + '\'!$C:$C, $B$6), "-")'],
+    ['Lokasi / Penyelenggara', '=IF($B$6>0, INDEX(\'' + SHEET_I1 + '\'!$D:$D, $B$6), "-")'],
+    ['Hari, Tanggal', '=IF($B$6>0, INDEX(\'' + SHEET_I1 + '\'!$E:$E, $B$6), "-")'],
+    ['Nama Fasilitator', '=IF($B$6>0, INDEX(\'' + SHEET_I1 + '\'!$F:$F, $B$6), "-")'],
+    ['Nama Supervisor/Observer', '=IF($B$6>0, INDEX(\'' + SHEET_I1 + '\'!$G:$G, $B$6), "-")']
+  ]);
+  styleDataBlock(sheet.getRange('A9:B13'));
+
+  // Tabel Skor Individu per Bagian (Row 15-19)
+  styleTableHeader(sheet.getRange('A15:C15'), ['Bagian', 'Rata-rata Skor', 'Capaian (%)']);
+  sheet.getRange('A16:C19').setValues([
+    ['Bagian 1: Kegiatan Awal', '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I1 + '\'!$H:$H, $B$6), 0), 0)', '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I1 + '\'!$I:$I, $B$6), 0), 0)'],
+    ['Bagian 2: Kegiatan Inti', '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I1 + '\'!$J:$J, $B$6), 0), 0)', '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I1 + '\'!$K:$K, $B$6), 0), 0)'],
+    ['Bagian 3: Kegiatan Penutup', '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I1 + '\'!$L:$L, $B$6), 0), 0)', '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I1 + '\'!$M:$M, $B$6), 0), 0)'],
+    ['Keseluruhan', '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I1 + '\'!$P:$P, $B$6), 0), 0)', '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I1 + '\'!$Q:$Q, $B$6), 0), 0)']
+  ]);
+  sheet.getRange('B16:B19').setNumberFormat('0.00');
+  sheet.getRange('C16:C19').setNumberFormat('0.0%');
+  styleDataBlock(sheet.getRange('A16:C18'));
+  sheet.getRange('A19:C19').setBackground('#E2EFDA').setFontWeight('bold').setBorder(true, true, true, true, true, true);
+
+  // Tabel Skor Individu per Aspek (Row 21-34)
+  styleTableHeader(sheet.getRange('A21:B21'), ['Aspek Observasi (Individu)', 'Skor Aspek']);
+  var indivAspectRows = [];
+  for (var a = 0; a < I1_ASPECTS.length; a++) {
+    var aspect = I1_ASPECTS[a];
+    var idxArgs = [];
+    for (var j = 0; j < aspect.indices.length; j++) {
+      var colLet = colLetter(21 + aspect.indices[j] * 2);
+      idxArgs.push('INDEX(\'' + SHEET_I1 + '\'!$' + colLet + ':$' + colLet + ', $B$6)');
+    }
+    indivAspectRows.push([
+      aspect.label,
+      '=IF($B$6>0, IFERROR(AVERAGE(' + idxArgs.join(', ') + '), 0), 0)'
+    ]);
+  }
+  sheet.getRange(22, 1, indivAspectRows.length, 2).setValues(indivAspectRows);
+  sheet.getRange(22, 2, indivAspectRows.length, 1).setNumberFormat('0.00');
+  styleDataBlock(sheet.getRange(22, 1, indivAspectRows.length, 2));
+
+  // Kesimpulan & Rekomendasi Individu (Row 36-39)
+  styleTableHeader(sheet.getRange('A36:B36'), ['Kesimpulan & Rekomendasi Umum', 'Catatan Observer']);
+  sheet.getRange('A37:B39').setValues([
+    ['Kelebihan', '=IF($B$6>0, INDEX(\'' + SHEET_I1 + '\'!$R:$R, $B$6), "-")'],
+    ['Area yang perlu ditingkatkan', '=IF($B$6>0, INDEX(\'' + SHEET_I1 + '\'!$S:$S, $B$6), "-")'],
+    ['Umpan balik', '=IF($B$6>0, INDEX(\'' + SHEET_I1 + '\'!$T:$T, $B$6), "-")']
+  ]);
+  styleDataBlock(sheet.getRange('A37:B39'));
+  sheet.getRange('B37:B39').setWrap(true);
+
+  sheet.setColumnWidth(1, 290);
+  sheet.setColumnWidth(2, 220);
+  sheet.setColumnWidth(3, 140);
+
+  // Bagan 1 Individu: Skor per Bagian
+  var chart1 = sheet.newChart()
+    .setChartType(Charts.ChartType.COLUMN)
+    .addRange(sheet.getRange('A15:B18'))
+    .setNumHeaders(1)
+    .setOption('title', 'Skor Individu per Bagian (Skala 1–4)')
+    .setOption('legend', { position: 'none' })
+    .setOption('colors', ['#1F3864'])
+    .setOption('vAxis', { minValue: 0, maxValue: 4, title: 'Skor (1–4)' })
+    .setPosition(4, 5, 0, 0)
+    .build();
+  sheet.insertChart(chart1);
+
+  // Bagan 2 Individu: Profil Skor 13 Aspek
+  var chart2 = sheet.newChart()
+    .setChartType(Charts.ChartType.BAR)
+    .addRange(sheet.getRange('A21:B34'))
+    .setNumHeaders(1)
+    .setOption('title', 'Profil Skor Individu per Aspek (13 Aspek)')
+    .setOption('legend', { position: 'none' })
+    .setOption('colors', ['#059669'])
+    .setOption('hAxis', { minValue: 0, maxValue: 4, title: 'Skor Aspek (1–4)' })
+    .setPosition(19, 5, 0, 0)
+    .build();
+  sheet.insertChart(chart2);
+
+  return sheet;
+}
+
+function ensureDashboardUmumI5(ss, forceRebuild) {
+  var sheet = ss.getSheetByName(DASH_UMUM_I5);
+  if (sheet && !forceRebuild) return sheet;
+
+  sheet = prepareDashboardSheet(ss, DASH_UMUM_I5);
+  setBanner(
+    sheet,
+    'DASHBOARD UMUM – INSTRUMEN 5 (ADMINISTRASI & SARANA PRASARANA)',
+    'Rekapitulasi pemenuhan seluruh supervisi secara agregat (otomatis terbarui saat data baru masuk).',
+    5
+  );
+
+  // KPI Umum (Row 4-8)
+  styleTableHeader(sheet.getRange('A4:B4'), ['Indikator Umum', 'Nilai']);
+  sheet.getRange('A5:A8').setValues([
+    ['Total Supervisi Masuk'],
+    ['Total Jawaban Ya (Seluruh Butir)'],
+    ['Total Jawaban Tidak (Seluruh Butir)'],
+    ['Rata-rata % Pemenuhan Keseluruhan']
+  ]);
+  sheet.getRange('B5').setFormula("=COUNTA('" + SHEET_I5 + "'!B2:B)");
+  sheet.getRange('B6').setFormula("=IFERROR(SUM('" + SHEET_I5 + "'!I2:I), 0)");
+  sheet.getRange('B7').setFormula("=IFERROR(SUM('" + SHEET_I5 + "'!J2:J), 0)");
+  sheet.getRange('B8').setFormula("=IFERROR(B6/(B6+B7), 0)");
+  sheet.getRange('B5:B7').setNumberFormat('0');
+  sheet.getRange('B8').setNumberFormat('0.0%');
+  styleDataBlock(sheet.getRange('A5:B8'));
+
+  // Tabel 1: Rata-rata Pemenuhan per Bagian (Row 10-15)
+  styleTableHeader(sheet.getRange('A10:D10'), ['Bagian', 'Rata-rata % Ya', 'Total Ya', 'Total Tidak']);
+  var secRows = [];
+  for (var s = 0; s < I5_SECTIONS.length; s++) {
+    var sec = I5_SECTIONS[s];
+    var yaParts = [];
+    var tidakParts = [];
+    for (var k = 0; k < sec.indices.length; k++) {
+      var colLet = colLetter(17 + sec.indices[k] * 2);
+      yaParts.push("COUNTIF('" + SHEET_I5 + "'!" + colLet + '2:' + colLet + ',"Ya")');
+      tidakParts.push("COUNTIF('" + SHEET_I5 + "'!" + colLet + '2:' + colLet + ',"Tidak")');
+    }
+    var rowNum = 11 + s;
+    secRows.push([
+      sec.label,
+      '=IFERROR(C' + rowNum + '/(C' + rowNum + '+D' + rowNum + '), 0)',
+      '=' + yaParts.join('+'),
+      '=' + tidakParts.join('+')
+    ]);
+  }
+  sheet.getRange(11, 1, secRows.length, 4).setValues(secRows);
+  sheet.getRange('B11:B15').setNumberFormat('0.0%');
+  sheet.getRange('C11:D15').setNumberFormat('0');
+  styleDataBlock(sheet.getRange('A11:D15'));
+
+  // Tabel 2: Komposisi Ya vs Tidak untuk Pie Chart (Row 17-19)
+  styleTableHeader(sheet.getRange('A17:B17'), ['Status Pemenuhan', 'Jumlah']);
+  sheet.getRange('A18:B19').setValues([
+    ['Ya (Terpenuhi)', '=B6'],
+    ['Tidak (Belum Terpenuhi)', '=B7']
+  ]);
+  sheet.getRange('B18:B19').setNumberFormat('0');
+  styleDataBlock(sheet.getRange('A18:B19'));
+
+  // Tabel 3: Rekap per Fasilitator (Row 22+)
+  sheet.getRange('A21').setValue('Rekapitulasi Pemenuhan per Fasilitator').setFontWeight('bold').setFontColor('#1F3864');
+  sheet.getRange('A22').setFormula(
+    '=IFERROR(QUERY(\'' + SHEET_I5 + '\'!A:P, "SELECT F, AVG(K), SUM(I), SUM(J) WHERE F <> \'\' GROUP BY F ORDER BY AVG(K) DESC LABEL F \'Nama Fasilitator\', AVG(K) \'Rata-rata % Ya\', SUM(I) \'Total Ya\', SUM(J) \'Total Tidak\'", 1), "Belum ada data")'
+  );
+  sheet.getRange('A22:D22').setBackground('#1F3864').setFontColor('#FFFFFF').setFontWeight('bold');
+  sheet.getRange('B23:B50').setNumberFormat('0.0%');
+  sheet.getRange('C23:D50').setNumberFormat('0');
+
+  sheet.setColumnWidth(1, 260);
+  sheet.setColumnWidth(2, 130);
+  sheet.setColumnWidth(3, 100);
+  sheet.setColumnWidth(4, 110);
+
+  // Bagan 1: Persentase Pemenuhan per Bagian
+  var chart1 = sheet.newChart()
+    .setChartType(Charts.ChartType.COLUMN)
+    .addRange(sheet.getRange('A10:B15'))
+    .setNumHeaders(1)
+    .setOption('title', 'Persentase Pemenuhan (% Ya) per Bagian (Umum)')
+    .setOption('legend', { position: 'none' })
+    .setOption('colors', ['#1F3864'])
+    .setOption('vAxis', { minValue: 0, maxValue: 1, format: '0%', title: '% Terpenuhi' })
+    .setPosition(4, 6, 0, 0)
+    .build();
+  sheet.insertChart(chart1);
+
+  // Bagan 2: Pie Donut Ya vs Tidak Keseluruhan
+  var chart2 = sheet.newChart()
+    .setChartType(Charts.ChartType.PIE)
+    .addRange(sheet.getRange('A17:B19'))
+    .setNumHeaders(1)
+    .setOption('title', 'Proporsi Keseluruhan: Ya vs Tidak')
+    .setOption('pieHole', 0.45)
+    .setOption('colors', ['#059669', '#E11D48'])
+    .setOption('legend', { position: 'right' })
+    .setPosition(18, 6, 0, 0)
+    .build();
+  sheet.insertChart(chart2);
+
+  // Bagan 3: Perbandingan % Ya per Fasilitator
+  var chart3 = sheet.newChart()
+    .setChartType(Charts.ChartType.BAR)
+    .addRange(sheet.getRange('A22:B47'))
+    .setNumHeaders(1)
+    .setOption('title', 'Perbandingan % Pemenuhan per Fasilitator')
+    .setOption('legend', { position: 'none' })
+    .setOption('colors', ['#059669'])
+    .setOption('hAxis', { minValue: 0, maxValue: 1, format: '0%', title: '% Pemenuhan' })
+    .setPosition(33, 6, 0, 0)
+    .build();
+  sheet.insertChart(chart3);
+
+  return sheet;
+}
+
+function ensureDashboardIndividuI5(ss, forceRebuild) {
+  var sheet = ss.getSheetByName(DASH_INDIVIDU_I5);
+  if (sheet && !forceRebuild) return sheet;
+
+  sheet = prepareDashboardSheet(ss, DASH_INDIVIDU_I5);
+  setBanner(
+    sheet,
+    'DASHBOARD INDIVIDU – INSTRUMEN 5 (DETAIL PER RESPONDEN)',
+    'Pilih ID Respon pada sel kuning B4, atau biarkan kosong untuk otomatis menampilkan respon terbaru.',
+    4
+  );
+
+  // Selector Responden (Row 4-6)
+  sheet.getRange('A4:A6').setValues([
+    ['Pilih ID Respon (Dropdown)'],
+    ['ID Respon Aktif'],
+    ['Baris Sumber']
+  ]).setFontWeight('bold').setBackground('#D9E2F3');
+  sheet.getRange('B4').setBackground('#FFF2CC').setFontWeight('bold');
+  sheet.getRange('C4').setValue('← Pilih ID dari daftar (kosong = terbaru)').setFontColor('#475569').setFontStyle('italic');
+
+  var respSheet = ss.getSheetByName(SHEET_I5);
+  if (respSheet) {
+    var rule = SpreadsheetApp.newDataValidation()
+      .requireValueInRange(respSheet.getRange('B2:B'), true)
+      .setAllowInvalid(true)
+      .build();
+    sheet.getRange('B4').setDataValidation(rule);
+  }
+
+  sheet.getRange('B5').setFormula(
+    '=IF(LEN(B4)>0, B4, IFERROR(INDEX(\'' + SHEET_I5 + '\'!$B$2:$B, COUNTA(\'' + SHEET_I5 + '\'!$B$2:$B)), ""))'
+  );
+  sheet.getRange('B6').setFormula('=IFERROR(MATCH(B5, \'' + SHEET_I5 + '\'!$B:$B, 0), 0)');
+  styleDataBlock(sheet.getRange('B4:B6'));
+
+  // Identitas Responden (Row 8-13)
+  styleTableHeader(sheet.getRange('A8:B8'), ['Identitas Responden', 'Keterangan']);
+  sheet.getRange('A9:B13').setValues([
+    ['Nama Program/Kegiatan', '=IF($B$6>0, INDEX(\'' + SHEET_I5 + '\'!$C:$C, $B$6), "-")'],
+    ['Lokasi / Penyelenggara', '=IF($B$6>0, INDEX(\'' + SHEET_I5 + '\'!$D:$D, $B$6), "-")'],
+    ['Hari, Tanggal', '=IF($B$6>0, INDEX(\'' + SHEET_I5 + '\'!$E:$E, $B$6), "-")'],
+    ['Nama Fasilitator', '=IF($B$6>0, INDEX(\'' + SHEET_I5 + '\'!$F:$F, $B$6), "-")'],
+    ['Nama Supervisor/Observer', '=IF($B$6>0, INDEX(\'' + SHEET_I5 + '\'!$G:$G, $B$6), "-")']
+  ]);
+  styleDataBlock(sheet.getRange('A9:B13'));
+
+  // Tabel Pemenuhan Individu per Bagian (Row 15-21)
+  styleTableHeader(sheet.getRange('A15:D15'), ['Bagian', '% Ya', 'Ya', 'Tidak']);
+  var indivRows = [];
+  for (var s = 0; s < I5_SECTIONS.length; s++) {
+    var sec = I5_SECTIONS[s];
+    var yaExpr = [];
+    var tidakExpr = [];
+    for (var k = 0; k < sec.indices.length; k++) {
+      var colLet = colLetter(17 + sec.indices[k] * 2);
+      yaExpr.push('IF(INDEX(\'' + SHEET_I5 + '\'!$' + colLet + ':$' + colLet + ',$B$6)="Ya",1,0)');
+      tidakExpr.push('IF(INDEX(\'' + SHEET_I5 + '\'!$' + colLet + ':$' + colLet + ',$B$6)="Tidak",1,0)');
+    }
+    indivRows.push([
+      sec.label,
+      '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I5 + '\'!$' + sec.pctCol + ':$' + sec.pctCol + ', $B$6), 0), 0)',
+      '=IF($B$6>0, ' + yaExpr.join('+') + ', 0)',
+      '=IF($B$6>0, ' + tidakExpr.join('+') + ', 0)'
+    ]);
+  }
+  sheet.getRange(16, 1, indivRows.length, 4).setValues(indivRows);
+  sheet.getRange('A21:D21').setValues([[
+    'Total Keseluruhan',
+    '=IF($B$6>0, IFERROR(INDEX(\'' + SHEET_I5 + '\'!$K:$K, $B$6), 0), 0)',
+    '=SUM(C16:C20)',
+    '=SUM(D16:D20)'
+  ]]);
+  sheet.getRange('B16:B21').setNumberFormat('0.0%');
+  sheet.getRange('C16:D21').setNumberFormat('0');
+  styleDataBlock(sheet.getRange('A16:D20'));
+  sheet.getRange('A21:D21').setBackground('#E2EFDA').setFontWeight('bold').setBorder(true, true, true, true, true, true);
+
+  // Tabel Komposisi Ya vs Tidak Individu (Row 23-25)
+  styleTableHeader(sheet.getRange('A23:B23'), ['Status (Individu)', 'Jumlah Butir']);
+  sheet.getRange('A24:B25').setValues([
+    ['Ya (Terpenuhi)', '=C21'],
+    ['Tidak (Belum Terpenuhi)', '=D21']
+  ]);
+  sheet.getRange('B24:B25').setNumberFormat('0');
+  styleDataBlock(sheet.getRange('A24:B25'));
+
+  sheet.setColumnWidth(1, 260);
+  sheet.setColumnWidth(2, 220);
+  sheet.setColumnWidth(3, 95);
+  sheet.setColumnWidth(4, 95);
+
+  // Bagan 1 Individu: % Ya per Bagian
+  var chart1 = sheet.newChart()
+    .setChartType(Charts.ChartType.COLUMN)
+    .addRange(sheet.getRange('A15:B20'))
+    .setNumHeaders(1)
+    .setOption('title', 'Persentase Pemenuhan (% Ya) Individu per Bagian')
+    .setOption('legend', { position: 'none' })
+    .setOption('colors', ['#1F3864'])
+    .setOption('vAxis', { minValue: 0, maxValue: 1, format: '0%', title: '% Terpenuhi' })
+    .setPosition(4, 6, 0, 0)
+    .build();
+  sheet.insertChart(chart1);
+
+  // Bagan 2 Individu: Pie Donut Ya vs Tidak
+  var chart2 = sheet.newChart()
+    .setChartType(Charts.ChartType.PIE)
+    .addRange(sheet.getRange('A23:B25'))
+    .setNumHeaders(1)
+    .setOption('title', 'Proporsi Pemenuhan Individu: Ya vs Tidak')
+    .setOption('pieHole', 0.45)
+    .setOption('colors', ['#059669', '#E11D48'])
+    .setOption('legend', { position: 'right' })
+    .setPosition(19, 6, 0, 0)
+    .build();
+  sheet.insertChart(chart2);
+
+  return sheet;
+}
+
+/* ============================================================================
+ * HELPER STYLING & UTILITAS
+ * ============================================================================ */
+
+function prepareDashboardSheet(ss, name) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+  } else {
+    var existingCharts = sheet.getCharts();
+    for (var i = 0; i < existingCharts.length; i++) {
+      sheet.removeChart(existingCharts[i]);
+    }
+    sheet.clear();
+  }
+  sheet.setHiddenGridlines(false);
+  return sheet;
+}
+
+function setBanner(sheet, title, subtitle, spanCols) {
+  sheet.getRange(1, 1, 1, spanCols).merge()
+    .setValue(title)
+    .setBackground('#1F3864')
+    .setFontColor('#FFFFFF')
+    .setFontSize(12)
+    .setFontWeight('bold')
+    .setVerticalAlignment('middle');
+  sheet.setRowHeight(1, 32);
+
+  sheet.getRange(2, 1, 1, spanCols).merge()
+    .setValue(subtitle)
+    .setBackground('#D9E2F3')
+    .setFontColor('#1E293B')
+    .setFontSize(9)
+    .setFontStyle('italic');
+}
+
+function styleTableHeader(range, labels) {
+  range.setValues([labels]);
+  range.setBackground('#1F3864');
+  range.setFontColor('#FFFFFF');
+  range.setFontWeight('bold');
+}
+
+function styleDataBlock(range) {
+  range.setBorder(true, true, true, true, true, true, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
+  range.setVerticalAlignment('middle');
+}
+
+function colLetter(colNum) {
+  var letter = '';
+  var temp = colNum;
+  while (temp > 0) {
+    var rem = (temp - 1) % 26;
+    letter = String.fromCharCode(65 + rem) + letter;
+    temp = Math.floor((temp - rem - 1) / 26);
+  }
+  return letter;
+}
+
+function toNumericOrBlank(val) {
+  if (val === undefined || val === null || val === '') return '';
+  var num = Number(val);
+  return isNaN(num) ? '' : num;
+}
+
+function toRatioOrBlank(percentVal) {
+  if (percentVal === undefined || percentVal === null || percentVal === '') return '';
+  var num = Number(percentVal);
+  return isNaN(num) ? '' : num / 100;
+}
+
+function jsonResponse(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(
+    ContentService.MimeType.JSON
+  );
+}
