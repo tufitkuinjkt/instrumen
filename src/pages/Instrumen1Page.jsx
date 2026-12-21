@@ -296,7 +296,7 @@ export default function Instrumen1Page({ onOpenBackendSettings }) {
           const secSummary = summary.sections.find((s) => s.id === section.id);
           return (
             <section key={section.id} className="space-y-4">
-              <Card padding="p-4 sm:p-5" className="bg-navy-700 border-navy-800 text-white">
+              <Card variant="navy" padding="p-4 sm:p-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h2 className="text-base sm:text-lg font-bold">{section.title}</h2>
