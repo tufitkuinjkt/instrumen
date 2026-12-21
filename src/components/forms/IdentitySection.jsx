@@ -19,7 +19,7 @@ export default function IdentitySection({ fields, values, onChange, errors = {} 
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {fields.map((field, index) => {
-          const isFullWidth = index === 0;
+          const isFullWidth = index === 0 || Boolean(field.fullWidth);
           const errorMsg = errors[field.key];
           const currentValue = values[field.key] || '';
 

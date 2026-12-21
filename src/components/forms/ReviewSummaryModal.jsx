@@ -77,6 +77,12 @@ export default function ReviewSummaryModal({
                     {identity.namaSupervisor || '—'}
                   </span>
                 </div>
+                {identity.ruangan !== undefined && (
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-500">Ruangan:</span>{' '}
+                    <span className="font-semibold text-slate-900">{identity.ruangan || '—'}</span>
+                  </div>
+                )}
               </div>
 
               {stats.length > 0 && (

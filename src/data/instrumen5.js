@@ -10,7 +10,17 @@ export const INSTRUMEN_5_META = {
     'Catatan sumber: nomor butir mengikuti slide; bagian D (butir 14–20) tidak tampil di slide sumber, sehingga tidak dimuat di sini.',
 };
 
-export const INSTRUMEN_5_IDENTITY_FIELDS = SHARED_IDENTITY_FIELDS;
+export const INSTRUMEN_5_IDENTITY_FIELDS = [
+  ...SHARED_IDENTITY_FIELDS,
+  {
+    key: 'ruangan',
+    label: 'Ruangan',
+    placeholder: 'Contoh: Ruang Kelas A / Aula Utama / Lab PAI',
+    type: 'text',
+    required: true,
+    fullWidth: true,
+  },
+];
 
 export const INSTRUMEN_5_SECTIONS = [
   {

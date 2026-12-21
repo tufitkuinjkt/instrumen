@@ -26,6 +26,7 @@ const INITIAL_DRAFT = {
     hariTanggal: '',
     namaFasilitator: '',
     namaSupervisor: '',
+    ruangan: '',
   },
   answers: {},
   notes: {},
