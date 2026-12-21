@@ -46,7 +46,7 @@ git init
 git add .
 git commit -m "feat: form supervisi PPKB Guru PAI dengan React dan Google Apps Script"
 git branch -M main
-git remote add origin https://github.com/USERNAME/NAMA-REPO.git
+git remote add origin https://github.com/tufitkuinjkt/instrumen.git
 git push -u origin main
 ```
 
