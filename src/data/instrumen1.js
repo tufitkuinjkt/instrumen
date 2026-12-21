@@ -13,7 +13,12 @@ export const INSTRUMEN_1_META = {
 export const INSTRUMEN_1_SCALE = [
   { value: 1, shortLabel: '1', label: 'Tidak ada indikator terpenuhi', color: 'rose' },
   { value: 2, shortLabel: '2', label: 'Satu indikator terpenuhi', color: 'amber' },
-  { value: 3, shortLabel: '3', label: 'Dua indikator atau lebih (tidak semua)', color: 'sky' },
+  {
+    value: 3,
+    shortLabel: '3',
+    label: 'Dua indikator atau lebih, tetapi tidak semua',
+    color: 'sky',
+  },
   { value: 4, shortLabel: '4', label: 'Seluruh indikator terpenuhi', color: 'emerald' },
 ];
 
